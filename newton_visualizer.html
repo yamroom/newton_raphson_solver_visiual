@@ -1,0 +1,1477 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SPICE DC Newton Re-parameterization Visualizer</title>
+  <script src="https://cdn.jsdelivr.net/npm/mathjs@12.4.1/lib/browser/math.min.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f7fb;
+      --panel: #ffffff;
+      --panel-2: #f9fafc;
+      --text: #18202f;
+      --muted: #637083;
+      --border: #d9e0ea;
+      --accent: #2264d1;
+      --accent-2: #00a39b;
+      --danger: #b42318;
+      --warn: #b76e00;
+      --ok: #087443;
+      --shadow: 0 10px 28px rgba(24, 32, 47, 0.08);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111722;
+        --panel: #182130;
+        --panel-2: #121a27;
+        --text: #ecf1f8;
+        --muted: #9aa7b8;
+        --border: #2b3748;
+        --accent: #7aa7ff;
+        --accent-2: #52d7cf;
+        --danger: #ff8a80;
+        --warn: #ffd166;
+        --ok: #64d99b;
+        --shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.45;
+    }
+
+    header {
+      padding: 18px 22px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+
+    h1 {
+      font-size: 20px;
+      margin: 0 0 7px;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel-2);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .badge.important {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(320px, 390px) minmax(0, 1fr);
+      gap: 16px;
+      padding: 16px;
+    }
+
+    aside, section.panel, .plot-card, .status-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    aside {
+      align-self: start;
+      max-height: calc(100vh - 102px);
+      overflow: auto;
+      position: sticky;
+      top: 88px;
+      padding: 14px;
+    }
+
+    .control-group {
+      padding: 12px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .control-group:first-child { border-top: 0; padding-top: 0; }
+
+    h2 {
+      font-size: 14px;
+      margin: 0 0 10px;
+      color: var(--text);
+    }
+
+    h3 {
+      font-size: 13px;
+      margin: 10px 0 7px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin: 8px 0 4px;
+    }
+
+    input, select, textarea, button {
+      font: inherit;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 8px 9px;
+      outline: none;
+    }
+
+    textarea {
+      min-height: 76px;
+      resize: vertical;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 9px 10px;
+      cursor: pointer;
+      font-weight: 650;
+    }
+
+    button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button.warning {
+      color: var(--warn);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    .formula {
+      margin: 8px 0;
+      padding: 8px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel-2);
+      font-family: var(--mono);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .description {
+      color: var(--muted);
+      font-size: 12px;
+      margin: 6px 0 0;
+    }
+
+    .message {
+      margin-top: 8px;
+      padding: 8px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+    }
+
+    .message.error {
+      border-color: color-mix(in srgb, var(--danger) 50%, var(--border));
+      color: var(--danger);
+    }
+
+    .message.ok {
+      border-color: color-mix(in srgb, var(--ok) 50%, var(--border));
+      color: var(--ok);
+    }
+
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .status-card {
+      padding: 14px;
+    }
+
+    .status-row {
+      display: grid;
+      grid-template-columns: 160px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    .status-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    #statusText {
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    #diagnostics {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    #diagnostics li { margin: 3px 0; }
+
+    .plots {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .plot-card {
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .plot-title {
+      padding: 11px 12px 0;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .plot-subtitle {
+      padding: 2px 12px 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .plot {
+      width: 100%;
+      height: 360px;
+    }
+
+    .table-panel {
+      padding: 12px;
+      overflow: hidden;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 1120px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 7px 8px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    th {
+      background: var(--panel-2);
+      color: var(--muted);
+      font-weight: 800;
+      position: sticky;
+      top: 0;
+    }
+
+    th:first-child, td:first-child, th:last-child, td:last-child {
+      text-align: left;
+    }
+
+    tr:last-child td { border-bottom: 0; }
+
+    .note-warn { color: var(--warn); }
+    .note-error { color: var(--danger); }
+    .note-ok { color: var(--ok); }
+
+    .hidden { display: none; }
+
+    @media (max-width: 1100px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+      aside {
+        max-height: none;
+        position: static;
+      }
+    }
+
+    @media (max-width: 760px) {
+      header { position: static; }
+      main { padding: 10px; }
+      .plots { grid-template-columns: 1fr; }
+      .grid-2, .grid-3, .buttons, .status-row { grid-template-columns: 1fr; }
+      .plot { height: 320px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>HSPICE / SPICE DC Newton re-parameterization 視覺化</h1>
+    <div class="subtitle">
+      <span class="badge">H(x) = F(g(x))</span>
+      <span class="badge important">Newton step uses direct H'(x), not g'(x)</span>
+      <span>g'(x)、F'(a)、F'(a)g'(x) 只用於診斷與一致性檢查。</span>
+    </div>
+  </header>
+
+  <main>
+    <aside>
+      <div class="control-group">
+        <h2>函數設定</h2>
+        <label for="mappingSelect">Mapping function g(x)</label>
+        <select id="mappingSelect"></select>
+        <div id="mappingFormula" class="formula"></div>
+        <div id="mappingDescription" class="description"></div>
+        <div id="mappingNote" class="description"></div>
+
+        <label for="residualSelect">Residual function F(a)</label>
+        <select id="residualSelect"></select>
+        <div id="residualFormula" class="formula"></div>
+        <div id="residualDescription" class="description"></div>
+      </div>
+
+      <div class="control-group">
+        <h2>Newton 控制</h2>
+        <div class="grid-2">
+          <div>
+            <label for="target">target</label>
+            <input id="target" type="number" step="any" value="0.55">
+          </div>
+          <div>
+            <label for="x0">x0</label>
+            <input id="x0" type="number" step="any" value="0.6">
+          </div>
+          <div>
+            <label for="scaleS">scale s</label>
+            <input id="scaleS" type="number" step="any" value="2">
+          </div>
+          <div>
+            <label for="damping">damping</label>
+            <input id="damping" type="number" step="any" value="0.85">
+          </div>
+          <div>
+            <label for="stepLimit">step limit</label>
+            <input id="stepLimit" type="number" step="any" value="2">
+          </div>
+          <div>
+            <label for="maxIterations">max iterations</label>
+            <input id="maxIterations" type="number" step="1" min="1" value="20">
+          </div>
+          <div>
+            <label for="tolerance">tolerance</label>
+            <input id="tolerance" type="number" step="any" value="1e-8">
+          </div>
+          <div>
+            <label for="minDerivative">min derivative</label>
+            <input id="minDerivative" type="number" step="any" value="1e-12">
+          </div>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <h2>Residual / Mapping 參數</h2>
+        <div class="grid-3">
+          <div>
+            <label for="beta">beta</label>
+            <input id="beta" type="number" step="any" value="3">
+          </div>
+          <div>
+            <label for="gamma">gamma</label>
+            <input id="gamma" type="number" step="any" value="5">
+          </div>
+          <div>
+            <label for="p1">p1</label>
+            <input id="p1" type="number" step="any" value="0.25">
+          </div>
+          <div>
+            <label for="p2">p2</label>
+            <input id="p2" type="number" step="any" value="0.85">
+          </div>
+          <div>
+            <label for="p3">p3</label>
+            <input id="p3" type="number" step="any" value="0">
+          </div>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <h2>繪圖範圍</h2>
+        <div class="grid-3">
+          <div>
+            <label for="xPlotMin">x min</label>
+            <input id="xPlotMin" type="number" step="any" value="-8">
+          </div>
+          <div>
+            <label for="xPlotMax">x max</label>
+            <input id="xPlotMax" type="number" step="any" value="8">
+          </div>
+          <div>
+            <label for="plotSamples">samples</label>
+            <input id="plotSamples" type="number" step="1" min="20" value="600">
+          </div>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <h2>執行</h2>
+        <div class="buttons">
+          <button id="resetBtn">Reset</button>
+          <button id="nextBtn" class="primary">Next iteration</button>
+          <button id="runBtn">Run to max iterations</button>
+          <button id="autoBtn">Auto play</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <h2>自定義 mapping g(x)</h2>
+        <label for="customMapName">function name</label>
+        <input id="customMapName" type="text" placeholder="例如：my soft limiter">
+        <label for="customMapFormula">formula string</label>
+        <textarea id="customMapFormula" placeholder="例如：0.5 + atan(x / s) / pi"></textarea>
+        <label for="customMapDescription">description</label>
+        <textarea id="customMapDescription" placeholder="簡短描述此 mapping 的用途"></textarea>
+        <button id="addMapBtn">新增 mapping function</button>
+        <div id="customMapMessage" class="message hidden"></div>
+      </div>
+
+      <div class="control-group">
+        <h2>自定義 residual F(a)</h2>
+        <label for="customResidualName">function name</label>
+        <input id="customResidualName" type="text" placeholder="例如：my residual">
+        <label for="customResidualFormula">formula string</label>
+        <textarea id="customResidualFormula" placeholder="例如：(a - target)^3"></textarea>
+        <label for="customResidualDescription">description</label>
+        <textarea id="customResidualDescription" placeholder="簡短描述此 residual 的用途"></textarea>
+        <button id="addResidualBtn">新增 residual function</button>
+        <div id="customResidualMessage" class="message hidden"></div>
+      </div>
+
+      <div class="control-group">
+        <h2>Config JSON</h2>
+        <div class="buttons">
+          <button id="exportBtn">Export current config as JSON</button>
+          <button id="importBtn">Import config JSON</button>
+          <button id="clearCustomBtn" class="warning">Clear custom functions</button>
+        </div>
+        <label for="configJson">JSON</label>
+        <textarea id="configJson" placeholder="匯出的 JSON 或要匯入的 JSON"></textarea>
+        <div id="configMessage" class="message hidden"></div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <section class="status-card">
+        <div class="status-row">
+          <div>
+            <div class="status-label">目前狀態</div>
+            <div id="statusText">still running</div>
+            <div class="description">實際求解：<span class="formula" style="display:inline-block;margin:4px 0;padding:3px 6px;">H(x)=F(g(x))</span></div>
+          </div>
+          <div>
+            <div class="status-label">診斷訊息</div>
+            <ul id="diagnostics"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="plots">
+        <div class="plot-card">
+          <div class="plot-title">Mapping plot：g(x) vs x</div>
+          <div class="plot-subtitle">顯示 aaa = g(x)，linear target 時會顯示 a = target。</div>
+          <div id="mappingPlot" class="plot"></div>
+        </div>
+        <div class="plot-card">
+          <div class="plot-title">Composite residual plot：H(x)=F(g(x)) vs x</div>
+          <div class="plot-subtitle">SPICE 實際 Newton 解的是 H(x)=0，此圖是主要判讀圖。</div>
+          <div id="residualPlot" class="plot"></div>
+        </div>
+        <div class="plot-card">
+          <div class="plot-title">Derivative plot</div>
+          <div class="plot-subtitle">Direct H'(x) used for Newton step; Chain derivative shown only for verification.</div>
+          <div id="derivativePlot" class="plot"></div>
+        </div>
+        <div class="plot-card">
+          <div class="plot-title">Convergence plot</div>
+          <div class="plot-subtitle">abs(H(x)) 與 abs(step)，使用 log scale。</div>
+          <div id="convergencePlot" class="plot"></div>
+        </div>
+      </section>
+
+      <section class="panel table-panel">
+        <h2>Iteration table</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>n</th>
+                <th>x_n</th>
+                <th>a_n = g(x_n)</th>
+                <th>H(x_n)</th>
+                <th>g'(x_n)</th>
+                <th>F'(a_n)</th>
+                <th>chain derivative</th>
+                <th>direct H'(x_n)</th>
+                <th>raw step</th>
+                <th>applied step</th>
+                <th>x_next</th>
+                <th>note</th>
+              </tr>
+            </thead>
+            <tbody id="iterationBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    "use strict";
+
+    const mappingPresets = [
+      {
+        id: "sigmoid",
+        name: "sigmoid",
+        formula: "1 / (1 + exp(-x / s))",
+        description: "bounded, monotonic, but can have flat tails.",
+        range: [-12, 12],
+        note: "If x is far from 0 or if the solution is near 0 or 1, g'(x) becomes very small."
+      },
+      {
+        id: "scaled_tanh",
+        name: "scaled tanh",
+        formula: "0.5 + 0.5 * tanh(x / s)",
+        description: "bounded and monotonic. Scale s controls transition width.",
+        range: [-12, 12],
+        note: "Scale s 太小時 transition 很窄，tail 會很平。"
+      },
+      {
+        id: "tanh_squared",
+        name: "tanh squared",
+        formula: "tanh(x / s)^2",
+        description: "bounded but non-monotonic because it is even. It has two branches, x and -x.",
+        range: [-8, 8],
+        note: "Good shoulder slope, but derivative is near zero at x=0 and saturation."
+      },
+      {
+        id: "sine_normalized",
+        name: "sine normalized",
+        formula: "0.5 + 0.5 * sin(x / s)",
+        description: "locally good if x/s is inside a monotonic region, but globally periodic and has multiple branches.",
+        range: [-12, 12],
+        note: "週期性 mapping 會產生多個 branch。"
+      },
+      {
+        id: "rational_bell",
+        name: "rational bell",
+        formula: "1 / (1 + (x / s)^2)^4",
+        description: "bounded, smooth, no exp, but non-monotonic and has two branches.",
+        range: [-8, 8],
+        note: "左右對稱，可能因 initial x 收斂到不同 branch。"
+      },
+      {
+        id: "normalized_atan",
+        name: "normalized atan",
+        formula: "0.5 + atan(x / s) / pi",
+        description: "bounded and monotonic, but tail slope decreases as abs(x) gets large.",
+        range: [-20, 20],
+        note: "tail slope 下降比 sigmoid 溫和，但仍可能 plateau。"
+      },
+      {
+        id: "rational_softsign",
+        name: "rational softsign",
+        formula: "0.5 + 0.5 * x / sqrt(x^2 + s^2)",
+        description: "bounded, monotonic, smooth, no exp. Often more numerically friendly than sigmoid.",
+        range: [-20, 20],
+        note: "常作為比較穩定的 bounded monotonic mapping。"
+      },
+      {
+        id: "identity",
+        name: "identity",
+        formula: "x",
+        description: "no bounding. Useful as baseline.",
+        range: [-2, 2],
+        note: "baseline：H'(x) 應與 F'(a) 一致。"
+      },
+      {
+        id: "soft_polynomial_abs",
+        name: "clipped-like soft polynomial alternative",
+        formula: "0.5 + 0.5 * x / (1 + abs(x / s))",
+        description: "softsign-like but has abs; may have derivative issue near x=0 depending on implementation.",
+        range: [-8, 8],
+        note: "Include as a comparison and warning. abs 使 x=0 附近不可微。"
+      }
+    ];
+
+    const residualPresets = [
+      {
+        id: "linear_target",
+        name: "linear target",
+        formula: "a - target",
+        description: "The simplest inverse problem. Solve g(x)=target."
+      },
+      {
+        id: "cubic_nonlinear",
+        name: "cubic nonlinear",
+        formula: "(a - target) + beta * (a - target)^3",
+        description: "Nonlinear residual. Useful to see curvature effect."
+      },
+      {
+        id: "soft_saturated_residual",
+        name: "soft saturated residual",
+        formula: "tanh(gamma * (a - target)) / gamma",
+        description: "Shows what happens when residual saturates."
+      },
+      {
+        id: "multiple_root_residual",
+        name: "multiple root residual",
+        formula: "(a - target) * (a - p1) * (a - p2)",
+        description: "Shows multi-root behavior. Different initial x may converge to different roots."
+      },
+      {
+        id: "flat_near_target",
+        name: "flat near target",
+        formula: "(a - target)^3",
+        description: "Derivative near root becomes small. Newton may converge slowly or behave strangely."
+      },
+      {
+        id: "sinusoidal_residual",
+        name: "sinusoidal residual",
+        formula: "sin(gamma * (a - target))",
+        description: "Periodic residual, can produce multiple roots."
+      }
+    ];
+
+    const defaultConfig = {
+      mappingId: "rational_bell",
+      residualId: "linear_target",
+      target: 0.55,
+      x0: 0.6,
+      scaleS: 2,
+      damping: 0.85,
+      stepLimit: 2,
+      maxIterations: 20,
+      tolerance: 1e-8,
+      minDerivative: 1e-12,
+      beta: 3,
+      gamma: 5,
+      p1: 0.25,
+      p2: 0.85,
+      p3: 0,
+      xPlotMin: -8,
+      xPlotMax: 8,
+      plotSamples: 600
+    };
+
+    const ids = [
+      "mappingSelect", "residualSelect", "mappingFormula", "mappingDescription", "mappingNote",
+      "residualFormula", "residualDescription", "target", "x0", "scaleS", "damping", "stepLimit",
+      "maxIterations", "tolerance", "minDerivative", "beta", "gamma", "p1", "p2", "p3",
+      "xPlotMin", "xPlotMax", "plotSamples", "resetBtn", "nextBtn", "runBtn", "autoBtn",
+      "addMapBtn", "addResidualBtn", "clearCustomBtn", "exportBtn", "importBtn",
+      "customMapName", "customMapFormula", "customMapDescription", "customMapMessage",
+      "customResidualName", "customResidualFormula", "customResidualDescription", "customResidualMessage",
+      "configJson", "configMessage", "statusText", "diagnostics", "iterationBody"
+    ];
+
+    const el = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
+
+    const allowedFunctions = new Set([
+      "sin", "cos", "tan", "asin", "acos", "atan",
+      "sinh", "cosh", "tanh", "exp", "log", "sqrt",
+      "abs", "min", "max", "pow"
+    ]);
+
+    const commonSymbols = new Set(["s", "p1", "p2", "p3", "pi", "e"]);
+    const mappingSymbols = new Set(["x", ...commonSymbols]);
+    const residualSymbols = new Set(["a", "target", "beta", "gamma", ...commonSymbols]);
+
+    let customMappings = [];
+    let customResiduals = [];
+    let compiled = null;
+    let records = [];
+    let currentX = defaultConfig.x0;
+    let runStatus = "still running";
+    let autoTimer = null;
+
+    function setInputValue(id, value) {
+      el[id].value = String(value);
+    }
+
+    function readNumber(id, fallback) {
+      const value = Number(el[id].value);
+      return Number.isFinite(value) ? value : fallback;
+    }
+
+    function readInt(id, fallback) {
+      const value = Math.round(Number(el[id].value));
+      return Number.isFinite(value) ? value : fallback;
+    }
+
+    function getConfig() {
+      const xMin = readNumber("xPlotMin", defaultConfig.xPlotMin);
+      const xMax = readNumber("xPlotMax", defaultConfig.xPlotMax);
+      return {
+        mappingId: el.mappingSelect.value,
+        residualId: el.residualSelect.value,
+        target: readNumber("target", defaultConfig.target),
+        x0: readNumber("x0", defaultConfig.x0),
+        scaleS: readNumber("scaleS", defaultConfig.scaleS),
+        damping: readNumber("damping", defaultConfig.damping),
+        stepLimit: Math.max(0, readNumber("stepLimit", defaultConfig.stepLimit)),
+        maxIterations: Math.max(1, readInt("maxIterations", defaultConfig.maxIterations)),
+        tolerance: Math.max(0, readNumber("tolerance", defaultConfig.tolerance)),
+        minDerivative: Math.max(0, readNumber("minDerivative", defaultConfig.minDerivative)),
+        beta: readNumber("beta", defaultConfig.beta),
+        gamma: readNumber("gamma", defaultConfig.gamma),
+        p1: readNumber("p1", defaultConfig.p1),
+        p2: readNumber("p2", defaultConfig.p2),
+        p3: readNumber("p3", defaultConfig.p3),
+        xPlotMin: Math.min(xMin, xMax),
+        xPlotMax: Math.max(xMin, xMax),
+        plotSamples: Math.min(5000, Math.max(20, readInt("plotSamples", defaultConfig.plotSamples)))
+      };
+    }
+
+    function applyConfig(config) {
+      if (config.mappingId) el.mappingSelect.value = config.mappingId;
+      if (config.residualId) el.residualSelect.value = config.residualId;
+      for (const [key, value] of Object.entries(config)) {
+        if (key in el && typeof value !== "object") setInputValue(key, value);
+      }
+      if ("scaleS" in config) setInputValue("scaleS", config.scaleS);
+      refreshPresetInfo();
+    }
+
+    function findMapping(id) {
+      return [...mappingPresets, ...customMappings].find((item) => item.id === id) || mappingPresets[0];
+    }
+
+    function findResidual(id) {
+      return [...residualPresets, ...customResiduals].find((item) => item.id === id) || residualPresets[0];
+    }
+
+    function optionLabel(item) {
+      return item.custom ? `${item.name}（custom）` : item.name;
+    }
+
+    function populateDropdowns() {
+      el.mappingSelect.innerHTML = "";
+      [...mappingPresets, ...customMappings].forEach((item) => {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = optionLabel(item);
+        el.mappingSelect.appendChild(option);
+      });
+
+      el.residualSelect.innerHTML = "";
+      [...residualPresets, ...customResiduals].forEach((item) => {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = optionLabel(item);
+        el.residualSelect.appendChild(option);
+      });
+    }
+
+    function refreshPresetInfo() {
+      const mapping = findMapping(el.mappingSelect.value);
+      const residual = findResidual(el.residualSelect.value);
+      el.mappingFormula.textContent = `g(x) = ${mapping.formula}`;
+      el.mappingDescription.textContent = mapping.description || "";
+      el.mappingNote.textContent = mapping.note ? `注意：${mapping.note}` : "";
+      el.residualFormula.textContent = `F(a) = ${residual.formula}`;
+      el.residualDescription.textContent = residual.description || "";
+    }
+
+    function showMessage(node, text, type) {
+      node.textContent = text;
+      node.className = `message ${type || ""}`.trim();
+      node.classList.remove("hidden");
+    }
+
+    function hideMessage(node) {
+      node.textContent = "";
+      node.className = "message hidden";
+    }
+
+    function validateNode(node, allowedSymbols) {
+      switch (node.type) {
+        case "ConstantNode":
+          return;
+        case "SymbolNode":
+          if (!allowedSymbols.has(node.name)) {
+            throw new Error(`不允許的變數或符號：${node.name}`);
+          }
+          return;
+        case "ParenthesisNode":
+          validateNode(node.content, allowedSymbols);
+          return;
+        case "OperatorNode":
+          node.args.forEach((arg) => validateNode(arg, allowedSymbols));
+          return;
+        case "FunctionNode": {
+          const fn = node.name || (node.fn && node.fn.name);
+          if (!allowedFunctions.has(fn)) {
+            throw new Error(`不允許的函數：${fn || node.type}`);
+          }
+          node.args.forEach((arg) => validateNode(arg, allowedSymbols));
+          return;
+        }
+        default:
+          throw new Error(`不支援的語法節點：${node.type}`);
+      }
+    }
+
+    function compileFormula(formula, kind) {
+      if (!window.math) throw new Error("math.js 尚未載入，無法解析公式。");
+      const allowed = kind === "mapping" ? mappingSymbols : residualSymbols;
+      const node = math.parse(formula);
+      validateNode(node, allowed);
+      return node.compile();
+    }
+
+    function buildCompiled() {
+      const mapping = findMapping(el.mappingSelect.value);
+      const residual = findResidual(el.residualSelect.value);
+      return {
+        mapping,
+        residual,
+        g: compileFormula(mapping.formula, "mapping"),
+        f: compileFormula(residual.formula, "residual")
+      };
+    }
+
+    function finite(value, label) {
+      if (!Number.isFinite(value)) throw new Error(`${label} 產生 NaN / Infinity`);
+      return value;
+    }
+
+    function baseScope(config) {
+      return {
+        s: config.scaleS,
+        p1: config.p1,
+        p2: config.p2,
+        p3: config.p3,
+        target: config.target,
+        beta: config.beta,
+        gamma: config.gamma,
+        pi: Math.PI,
+        e: Math.E
+      };
+    }
+
+    function evaluateG(x, config) {
+      const value = compiled.g.evaluate({ ...baseScope(config), x });
+      return finite(Number(value), "g(x)");
+    }
+
+    function evaluateF(a, config) {
+      const value = compiled.f.evaluate({ ...baseScope(config), a });
+      return finite(Number(value), "F(a)");
+    }
+
+    function evaluateH(x, config) {
+      return finite(evaluateF(evaluateG(x, config), config), "H(x)");
+    }
+
+    function adaptiveH(value) {
+      return Math.max(1e-6, 1e-5 * Math.max(1, Math.abs(value)));
+    }
+
+    function centralDifference(fn, value, label) {
+      const h = adaptiveH(value);
+      const yPlus = finite(fn(value + h), `${label}+`);
+      const yMinus = finite(fn(value - h), `${label}-`);
+      return finite((yPlus - yMinus) / (2 * h), label);
+    }
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function fmt(value) {
+      if (value === null || value === undefined) return "";
+      if (!Number.isFinite(value)) return String(value);
+      if (value === 0) return "0";
+      const abs = Math.abs(value);
+      if (abs >= 1e4 || abs < 1e-3) return value.toExponential(4);
+      return value.toPrecision(7);
+    }
+
+    function classifyNote(note) {
+      if (/converged/.test(note)) return "note-ok";
+      if (/NaN|Infinity|Jacobian/.test(note)) return "note-error";
+      if (/limit|warning|small|不一致|plateau/.test(note)) return "note-warn";
+      return "";
+    }
+
+    function hasStopped() {
+      return runStatus !== "still running";
+    }
+
+    function stopAuto() {
+      if (autoTimer) {
+        window.clearInterval(autoTimer);
+        autoTimer = null;
+      }
+      el.autoBtn.textContent = "Auto play";
+    }
+
+    function stepOnce() {
+      if (hasStopped()) return;
+      const config = getConfig();
+      if (records.length >= config.maxIterations) {
+        runStatus = "max iteration reached";
+        renderAll();
+        stopAuto();
+        return;
+      }
+
+      try {
+        compiled = buildCompiled();
+        const n = records.length;
+        const x = currentX;
+        const a = evaluateG(x, config);
+        const H = evaluateF(a, config);
+        const gPrime = centralDifference((xx) => evaluateG(xx, config), x, "g'(x)");
+        const fPrime = centralDifference((aa) => evaluateF(aa, config), a, "F'(a)");
+        const chain = finite(fPrime * gPrime, "F'(a)g'(x)");
+        const hPrime = centralDifference((xx) => evaluateH(xx, config), x, "H'(x)");
+
+        let rawStep = null;
+        let appliedStep = 0;
+        let xNext = x;
+        const notes = [];
+
+        if (Math.abs(H) < config.tolerance) {
+          runStatus = "converged";
+          notes.push("converged: abs(H) < tolerance");
+        } else if (Math.abs(hPrime) < config.minDerivative) {
+          runStatus = "Jacobian too small";
+          notes.push("Jacobian too small: direct H'(x) below threshold");
+        } else {
+          rawStep = finite(-H / hPrime, "raw Newton step");
+          const dampedStep = finite(config.damping * rawStep, "damped step");
+          appliedStep = clamp(dampedStep, -config.stepLimit, config.stepLimit);
+          if (Math.abs(appliedStep - dampedStep) > 0) {
+            notes.push("step limit applied");
+          }
+          xNext = finite(x + appliedStep, "x_next");
+          if (!Number.isFinite(xNext)) {
+            runStatus = "NaN / Infinity detected";
+            notes.push("NaN / Infinity detected");
+          } else {
+            currentX = xNext;
+          }
+        }
+
+        if (records.length + 1 >= config.maxIterations && runStatus === "still running") {
+          runStatus = "max iteration reached";
+          notes.push("max iteration reached");
+        }
+
+        records.push({
+          n, x, a, H, gPrime, fPrime, chain, hPrime,
+          rawStep, appliedStep, xNext, note: notes.join("; ") || "running"
+        });
+      } catch (err) {
+        runStatus = "NaN / Infinity detected";
+        records.push({
+          n: records.length,
+          x: currentX,
+          a: null,
+          H: null,
+          gPrime: null,
+          fPrime: null,
+          chain: null,
+          hPrime: null,
+          rawStep: null,
+          appliedStep: null,
+          xNext: currentX,
+          note: err.message || "calculation error"
+        });
+      }
+
+      renderAll();
+      if (hasStopped()) stopAuto();
+    }
+
+    function resetState() {
+      stopAuto();
+      hideMessage(el.configMessage);
+      try {
+        compiled = buildCompiled();
+        records = [];
+        currentX = getConfig().x0;
+        runStatus = "still running";
+      } catch (err) {
+        records = [];
+        currentX = getConfig().x0;
+        runStatus = "NaN / Infinity detected";
+        showMessage(el.configMessage, err.message, "error");
+      }
+      renderAll();
+    }
+
+    function runToMax() {
+      stopAuto();
+      let guard = 0;
+      while (!hasStopped() && guard < getConfig().maxIterations + 2) {
+        stepOnce();
+        guard += 1;
+      }
+    }
+
+    function toggleAuto() {
+      if (autoTimer) {
+        stopAuto();
+        return;
+      }
+      if (hasStopped()) return;
+      el.autoBtn.textContent = "Pause";
+      autoTimer = window.setInterval(() => {
+        stepOnce();
+      }, 300);
+    }
+
+    function linspace(min, max, count) {
+      if (count <= 1) return [min];
+      const step = (max - min) / (count - 1);
+      return Array.from({ length: count }, (_, index) => min + index * step);
+    }
+
+    function safeSeries(xs, fn) {
+      return xs.map((x) => {
+        try {
+          const y = fn(x);
+          return Number.isFinite(y) ? y : null;
+        } catch {
+          return null;
+        }
+      });
+    }
+
+    function plotLayout(title, xTitle, yTitle, extra) {
+      const isDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      return {
+        title: { text: title, font: { size: 13 } },
+        margin: { l: 58, r: 18, t: 42, b: 48 },
+        paper_bgcolor: "rgba(0,0,0,0)",
+        plot_bgcolor: isDark ? "#121a27" : "#f9fafc",
+        font: { color: isDark ? "#ecf1f8" : "#18202f", size: 11 },
+        xaxis: { title: xTitle, gridcolor: isDark ? "#2b3748" : "#d9e0ea", zerolinecolor: "#8da2bd" },
+        yaxis: { title: yTitle, gridcolor: isDark ? "#2b3748" : "#d9e0ea", zerolinecolor: "#8da2bd" },
+        legend: { orientation: "h", x: 0, y: -0.22 },
+        ...extra
+      };
+    }
+
+    function renderPlots() {
+      if (!window.Plotly || !compiled) return;
+      const config = getConfig();
+      const xs = linspace(config.xPlotMin, config.xPlotMax, config.plotSamples);
+      const mapping = findMapping(config.mappingId);
+      const residual = findResidual(config.residualId);
+
+      const gYs = safeSeries(xs, (x) => evaluateG(x, config));
+      const hYs = safeSeries(xs, (x) => evaluateH(x, config));
+      const hPrimeYs = safeSeries(xs, (x) => centralDifference((xx) => evaluateH(xx, config), x, "H'(x)"));
+      const gPrimeYs = safeSeries(xs, (x) => centralDifference((xx) => evaluateG(xx, config), x, "g'(x)"));
+      const chainYs = safeSeries(xs, (x) => {
+        const a = evaluateG(x, config);
+        return centralDifference((aa) => evaluateF(aa, config), a, "F'(a)") *
+          centralDifference((xx) => evaluateG(xx, config), x, "g'(x)");
+      });
+
+      const currentRecord = records[records.length - 1];
+      const currentPointX = currentRecord ? currentRecord.xNext : currentX;
+      let currentA = null;
+      let currentH = null;
+      try {
+        currentA = evaluateG(currentPointX, config);
+        currentH = evaluateH(currentPointX, config);
+      } catch {
+        currentA = null;
+        currentH = null;
+      }
+
+      const initialA = safeValue(() => evaluateG(config.x0, config));
+      const finalA = currentA;
+
+      const mappingData = [
+        { x: xs, y: gYs, type: "scatter", mode: "lines", name: "g(x)", line: { color: "#2264d1", width: 2 } },
+        { x: [config.x0], y: [initialA], type: "scatter", mode: "markers", name: "initial x", marker: { color: "#b76e00", size: 9, symbol: "diamond" } },
+        { x: [currentPointX], y: [finalA], type: "scatter", mode: "markers", name: "current/final x", marker: { color: "#087443", size: 9 } }
+      ];
+      if (residual.id === "linear_target") {
+        mappingData.push({
+          x: [config.xPlotMin, config.xPlotMax],
+          y: [config.target, config.target],
+          type: "scatter",
+          mode: "lines",
+          name: "a = target",
+          line: { color: "#b42318", dash: "dash" }
+        });
+      }
+      Plotly.react("mappingPlot", mappingData, plotLayout(`${mapping.name}: g(x)`, "x = V(n_x)", "a = aaa"), { responsive: true, displaylogo: false });
+
+      const tangentData = [];
+      records.forEach((r) => {
+        if (Number.isFinite(r.hPrime) && Number.isFinite(r.xNext) && Number.isFinite(r.x) && Number.isFinite(r.H)) {
+          const tx = [r.x, r.xNext];
+          const ty = tx.map((xx) => r.H + r.hPrime * (xx - r.x));
+          tangentData.push({
+            x: tx,
+            y: ty,
+            type: "scatter",
+            mode: "lines",
+            name: `tangent n=${r.n}`,
+            showlegend: r.n === records.length - 1,
+            line: { color: "rgba(183,110,0,0.55)", width: 1.4, dash: "dot" }
+          });
+        }
+      });
+      const residualData = [
+        { x: xs, y: hYs, type: "scatter", mode: "lines", name: "H(x)=F(g(x))", line: { color: "#2264d1", width: 2 } },
+        { x: [config.xPlotMin, config.xPlotMax], y: [0, 0], type: "scatter", mode: "lines", name: "H=0", line: { color: "#8a93a3", dash: "dash" } },
+        { x: records.map((r) => r.x), y: records.map((r) => r.H), type: "scatter", mode: "markers+lines", name: "Newton points", marker: { color: "#b42318", size: 7 }, line: { color: "rgba(180,35,24,0.35)" } },
+        ...tangentData,
+        { x: [currentPointX], y: [currentH], type: "scatter", mode: "markers", name: "x_next/current", marker: { color: "#087443", size: 10, symbol: "x" } }
+      ];
+      Plotly.react("residualPlot", residualData, plotLayout("Composite residual H(x)", "x", "H(x)"), { responsive: true, displaylogo: false });
+
+      const derivativeData = [
+        { x: xs, y: hPrimeYs, type: "scatter", mode: "lines", name: "direct numerical H'(x)", line: { color: "#2264d1", width: 2.4 } },
+        { x: xs, y: chainYs, type: "scatter", mode: "lines", name: "F'(g(x))*g'(x)", line: { color: "#00a39b", width: 1.8, dash: "dash" } },
+        { x: xs, y: gPrimeYs, type: "scatter", mode: "lines", name: "g'(x)", line: { color: "#b76e00", width: 1.2, dash: "dot" } }
+      ];
+      if (currentRecord && Number.isFinite(currentRecord.hPrime)) {
+        derivativeData.push({
+          x: [currentRecord.x],
+          y: [currentRecord.hPrime],
+          type: "scatter",
+          mode: "markers",
+          name: "current H'(x)",
+          marker: { color: "#b42318", size: 9 }
+        });
+      }
+      Plotly.react(
+        "derivativePlot",
+        derivativeData,
+        plotLayout("Direct H'(x) used for Newton step; chain derivative shown only for verification", "x", "derivative"),
+        { responsive: true, displaylogo: false }
+      );
+
+      const convIterations = records.map((r) => r.n);
+      const absH = records.map((r) => positiveLogValue(r.H));
+      const absStep = records.map((r) => positiveLogValue(r.appliedStep));
+      Plotly.react("convergencePlot", [
+        { x: convIterations, y: absH, type: "scatter", mode: "markers+lines", name: "abs(H)", line: { color: "#2264d1" } },
+        { x: convIterations, y: absStep, type: "scatter", mode: "markers+lines", name: "abs(step)", line: { color: "#00a39b" } }
+      ], plotLayout("Convergence", "iteration", "magnitude", { yaxis: { title: "magnitude", type: "log", gridcolor: undefined } }), { responsive: true, displaylogo: false });
+    }
+
+    function safeValue(fn) {
+      try {
+        const value = fn();
+        return Number.isFinite(value) ? value : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function positiveLogValue(value) {
+      if (!Number.isFinite(value)) return null;
+      return Math.max(Math.abs(value), 1e-18);
+    }
+
+    function renderTable() {
+      el.iterationBody.innerHTML = "";
+      const frag = document.createDocumentFragment();
+      records.forEach((r) => {
+        const tr = document.createElement("tr");
+        const cells = [
+          r.n, fmt(r.x), fmt(r.a), fmt(r.H), fmt(r.gPrime), fmt(r.fPrime),
+          fmt(r.chain), fmt(r.hPrime), fmt(r.rawStep), fmt(r.appliedStep),
+          fmt(r.xNext), r.note
+        ];
+        cells.forEach((value, index) => {
+          const td = document.createElement("td");
+          td.textContent = value;
+          if (index === cells.length - 1) td.className = classifyNote(String(value));
+          tr.appendChild(td);
+        });
+        frag.appendChild(tr);
+      });
+      el.iterationBody.appendChild(frag);
+    }
+
+    function derivativeMismatch(record) {
+      if (!record || !Number.isFinite(record.chain) || !Number.isFinite(record.hPrime)) return false;
+      const scale = Math.max(1e-10, Math.abs(record.chain), Math.abs(record.hPrime));
+      return Math.abs(record.chain - record.hPrime) / scale > 5e-2;
+    }
+
+    function diagnosticsFor(record) {
+      const config = getConfig();
+      const messages = [];
+      messages.push("Newton 更新使用 direct numerical H'(x)，不是 g'(x)。");
+      if (!record) {
+        messages.push("按 Next iteration 或 Run to max iterations 開始。");
+        return messages;
+      }
+      if (Math.abs(record.hPrime || 0) < Math.max(config.minDerivative, 1e-10)) {
+        messages.push("H'(x) 很小，Newton 對 x 的修正方向不明顯。這常見於 sigmoid / atan / tanh 的 flat tail，或 mapping function 在目前位置進入 plateau。");
+      }
+      if (Math.abs(record.gPrime || 0) < 1e-8 && Math.abs(record.fPrime || 0) >= 1e-6) {
+        messages.push("mapping function 的 slope 太小；x 改變很多但 aaa 幾乎不變。");
+      }
+      if (Math.abs(record.fPrime || 0) < 1e-8 && Math.abs(record.gPrime || 0) >= 1e-6) {
+        messages.push("residual function 本身在此處很平；即使 aaa 有變，residual 也不太變。");
+      }
+      if (derivativeMismatch(record)) {
+        messages.push("斜率檢查不一致。可能是 numerical differentiation step 太大/太小、函數不平滑、abs/min/max 導致不可微，或公式在附近有奇異點。");
+      }
+      if (/step limit applied/.test(record.note || "")) {
+        messages.push("Newton raw step 太大，已被 step limit 限制。這通常代表局部線性化不可靠或 H'(x) 太小。");
+      }
+      const mapping = findMapping(config.mappingId);
+      const residual = findResidual(config.residualId);
+      if (/multiple|branch|bell|sine|tanh squared|sinusoidal/i.test(`${mapping.name} ${mapping.description} ${residual.name}`)) {
+        messages.push("如果你改變 x0 後 residual 都接近 0 但 aaa 不同，這代表問題有多重 root 或 mapping 有多 branch，不是單純收斂設定問題。");
+      }
+      return messages;
+    }
+
+    function renderStatus() {
+      el.statusText.textContent = runStatus;
+      el.statusText.style.color = runStatus === "converged"
+        ? "var(--ok)"
+        : runStatus === "still running"
+          ? "var(--accent)"
+          : "var(--warn)";
+      el.diagnostics.innerHTML = "";
+      diagnosticsFor(records[records.length - 1]).forEach((text) => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        el.diagnostics.appendChild(li);
+      });
+      el.nextBtn.disabled = hasStopped();
+      el.runBtn.disabled = hasStopped();
+      el.autoBtn.disabled = hasStopped();
+    }
+
+    function renderAll() {
+      refreshPresetInfo();
+      renderStatus();
+      renderTable();
+      try {
+        compiled = buildCompiled();
+        renderPlots();
+      } catch (err) {
+        showMessage(el.configMessage, err.message, "error");
+      }
+    }
+
+    function addCustom(kind) {
+      const isMapping = kind === "mapping";
+      const nameEl = isMapping ? el.customMapName : el.customResidualName;
+      const formulaEl = isMapping ? el.customMapFormula : el.customResidualFormula;
+      const descriptionEl = isMapping ? el.customMapDescription : el.customResidualDescription;
+      const messageEl = isMapping ? el.customMapMessage : el.customResidualMessage;
+      const name = nameEl.value.trim();
+      const formula = formulaEl.value.trim();
+      const description = descriptionEl.value.trim();
+      if (!name || !formula) {
+        showMessage(messageEl, "請輸入 function name 與 formula string。", "error");
+        return;
+      }
+      try {
+        compileFormula(formula, kind);
+        const item = {
+          id: `custom_${kind}_${Date.now()}`,
+          name,
+          formula,
+          description,
+          note: "custom function",
+          custom: true
+        };
+        if (isMapping) {
+          customMappings.push(item);
+        } else {
+          customResiduals.push(item);
+        }
+        populateDropdowns();
+        if (isMapping) el.mappingSelect.value = item.id;
+        else el.residualSelect.value = item.id;
+        showMessage(messageEl, "已新增自定義函數。", "ok");
+        refreshPresetInfo();
+        resetState();
+      } catch (err) {
+        showMessage(messageEl, err.message || "公式錯誤。", "error");
+      }
+    }
+
+    function exportConfig() {
+      const payload = {
+        version: 1,
+        config: getConfig(),
+        customMappings,
+        customResiduals
+      };
+      el.configJson.value = JSON.stringify(payload, null, 2);
+      showMessage(el.configMessage, "已匯出目前 config JSON。", "ok");
+    }
+
+    function importConfig() {
+      try {
+        const payload = JSON.parse(el.configJson.value);
+        if (!payload || typeof payload !== "object") throw new Error("JSON 格式不正確。");
+        customMappings = Array.isArray(payload.customMappings) ? payload.customMappings.filter(validCustomItem) : [];
+        customResiduals = Array.isArray(payload.customResiduals) ? payload.customResiduals.filter(validCustomItem) : [];
+        populateDropdowns();
+        applyConfig(payload.config || {});
+        showMessage(el.configMessage, "已匯入 config JSON。", "ok");
+        resetState();
+      } catch (err) {
+        showMessage(el.configMessage, err.message || "匯入失敗。", "error");
+      }
+    }
+
+    function validCustomItem(item) {
+      return item && typeof item.id === "string" && typeof item.name === "string" && typeof item.formula === "string";
+    }
+
+    function clearCustomFunctions() {
+      customMappings = [];
+      customResiduals = [];
+      populateDropdowns();
+      el.mappingSelect.value = defaultConfig.mappingId;
+      el.residualSelect.value = defaultConfig.residualId;
+      showMessage(el.configMessage, "已清除自定義函數。", "ok");
+      resetState();
+    }
+
+    function installEvents() {
+      el.mappingSelect.addEventListener("change", () => {
+        refreshPresetInfo();
+        resetState();
+      });
+      el.residualSelect.addEventListener("change", () => {
+        refreshPresetInfo();
+        resetState();
+      });
+      ["target", "x0", "scaleS", "damping", "stepLimit", "maxIterations", "tolerance", "minDerivative", "beta", "gamma", "p1", "p2", "p3", "xPlotMin", "xPlotMax", "plotSamples"].forEach((id) => {
+        el[id].addEventListener("change", resetState);
+      });
+      el.resetBtn.addEventListener("click", resetState);
+      el.nextBtn.addEventListener("click", stepOnce);
+      el.runBtn.addEventListener("click", runToMax);
+      el.autoBtn.addEventListener("click", toggleAuto);
+      el.addMapBtn.addEventListener("click", () => addCustom("mapping"));
+      el.addResidualBtn.addEventListener("click", () => addCustom("residual"));
+      el.clearCustomBtn.addEventListener("click", clearCustomFunctions);
+      el.exportBtn.addEventListener("click", exportConfig);
+      el.importBtn.addEventListener("click", importConfig);
+      window.addEventListener("resize", () => {
+        ["mappingPlot", "residualPlot", "derivativePlot", "convergencePlot"].forEach((id) => {
+          if (window.Plotly) Plotly.Plots.resize(id);
+        });
+      });
+    }
+
+    function init() {
+      populateDropdowns();
+      applyConfig(defaultConfig);
+      installEvents();
+      if (!window.math || !window.Plotly) {
+        showMessage(el.configMessage, "CDN 尚未載入完成或無法連線；需要 math.js 與 Plotly.js。", "error");
+      }
+      resetState();
+    }
+
+    init();
+  </script>
+</body>
+</html>
