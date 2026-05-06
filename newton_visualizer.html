@@ -297,17 +297,42 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 14px;
+      position: relative;
+    }
+
+    .plots.has-expanded-plot {
+      min-height: 560px;
     }
 
     .plot-card {
       min-width: 0;
-      overflow: hidden;
+      overflow: visible;
+      position: relative;
+    }
+
+    .plots.has-expanded-plot .plot-card:not(.expanded) {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .plot-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px 0;
     }
 
     .plot-title {
-      padding: 11px 12px 0;
       font-size: 13px;
       font-weight: 800;
+    }
+
+    .plot-toggle {
+      flex: 0 0 auto;
+      padding: 5px 8px;
+      font-size: 12px;
+      line-height: 1.1;
     }
 
     .plot-subtitle {
@@ -319,6 +344,21 @@
     .plot {
       width: 100%;
       height: 360px;
+    }
+
+    .plot-card.expanded {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      overflow: visible;
+    }
+
+    .plot-card.expanded .plot {
+      flex: 1;
+      height: auto;
+      min-height: 0;
     }
 
     .table-panel {
@@ -531,12 +571,12 @@
       <div class="control-group">
         <h2>Config JSON</h2>
         <div class="buttons">
-          <button id="exportBtn">Export current config as JSON</button>
-          <button id="importBtn">Import config JSON</button>
+          <button id="exportBtn">Export config JSON file</button>
+          <button id="importBtn">Import config JSON file</button>
           <button id="clearCustomBtn" class="warning">Clear custom functions</button>
         </div>
-        <label for="configJson">JSON</label>
-        <textarea id="configJson" placeholder="匯出的 JSON 或要匯入的 JSON"></textarea>
+        <input id="importFileInput" class="hidden" type="file" accept="application/json,.json">
+        <div id="configFileStatus" class="description">尚未匯入或匯出 JSON 檔案。</div>
         <div id="configMessage" class="message hidden"></div>
       </div>
     </aside>
@@ -557,23 +597,35 @@
       </section>
 
       <section class="plots">
-        <div class="plot-card">
-          <div class="plot-title">Mapping plot：g(x) vs x</div>
-          <div class="plot-subtitle">顯示 aaa = g(x)，linear target 時會顯示 a = target。</div>
+        <div class="plot-card" data-plot-card data-plot-id="mappingPlot">
+          <div class="plot-header">
+            <div class="plot-title">Mapping plot：g(x) vs x</div>
+            <button class="plot-toggle" type="button" data-expand-plot="mappingPlot">放大</button>
+          </div>
+          <div class="plot-subtitle">顯示 aaa = g(x)，依 residual root metadata 顯示 target / p1 / p2 參考線。</div>
           <div id="mappingPlot" class="plot"></div>
         </div>
-        <div class="plot-card">
-          <div class="plot-title">Composite residual plot：H(x)=F(g(x)) vs x</div>
+        <div class="plot-card" data-plot-card data-plot-id="residualPlot">
+          <div class="plot-header">
+            <div class="plot-title">Composite residual plot：H(x)=F(g(x)) vs x</div>
+            <button class="plot-toggle" type="button" data-expand-plot="residualPlot">放大</button>
+          </div>
           <div class="plot-subtitle">SPICE 實際 Newton 解的是 H(x)=0，此圖是主要判讀圖。</div>
           <div id="residualPlot" class="plot"></div>
         </div>
-        <div class="plot-card">
-          <div class="plot-title">Derivative plot</div>
+        <div class="plot-card" data-plot-card data-plot-id="derivativePlot">
+          <div class="plot-header">
+            <div class="plot-title">Derivative plot</div>
+            <button class="plot-toggle" type="button" data-expand-plot="derivativePlot">放大</button>
+          </div>
           <div class="plot-subtitle">Direct H'(x) used for Newton step; Chain derivative shown only for verification.</div>
           <div id="derivativePlot" class="plot"></div>
         </div>
-        <div class="plot-card">
-          <div class="plot-title">Convergence plot</div>
+        <div class="plot-card" data-plot-card data-plot-id="convergencePlot">
+          <div class="plot-header">
+            <div class="plot-title">Convergence plot</div>
+            <button class="plot-toggle" type="button" data-expand-plot="convergencePlot">放大</button>
+          </div>
           <div class="plot-subtitle">abs(H(x)) 與 abs(step)，使用 log scale。</div>
           <div id="convergencePlot" class="plot"></div>
         </div>
@@ -689,37 +741,47 @@
         id: "linear_target",
         name: "linear target",
         formula: "a - target",
-        description: "The simplest inverse problem. Solve g(x)=target."
+        description: "The simplest inverse problem. Solve g(x)=target.",
+        referenceLines: [{ param: "target", label: "a = target" }]
       },
       {
         id: "cubic_nonlinear",
         name: "cubic nonlinear",
         formula: "(a - target) + beta * (a - target)^3",
-        description: "Nonlinear residual. Useful to see curvature effect."
+        description: "Nonlinear residual. Useful to see curvature effect.",
+        referenceLines: [{ param: "target", label: "a = target" }]
       },
       {
         id: "soft_saturated_residual",
         name: "soft saturated residual",
         formula: "tanh(gamma * (a - target)) / gamma",
-        description: "Shows what happens when residual saturates."
+        description: "Shows what happens when residual saturates.",
+        referenceLines: [{ param: "target", label: "a = target" }]
       },
       {
         id: "multiple_root_residual",
         name: "multiple root residual",
         formula: "(a - target) * (a - p1) * (a - p2)",
-        description: "Shows multi-root behavior. Different initial x may converge to different roots."
+        description: "Shows multi-root behavior. Different initial x may converge to different roots.",
+        referenceLines: [
+          { param: "target", label: "a = target" },
+          { param: "p1", label: "a = p1" },
+          { param: "p2", label: "a = p2" }
+        ]
       },
       {
         id: "flat_near_target",
         name: "flat near target",
         formula: "(a - target)^3",
-        description: "Derivative near root becomes small. Newton may converge slowly or behave strangely."
+        description: "Derivative near root becomes small. Newton may converge slowly or behave strangely.",
+        referenceLines: [{ param: "target", label: "a = target" }]
       },
       {
         id: "sinusoidal_residual",
         name: "sinusoidal residual",
         formula: "sin(gamma * (a - target))",
-        description: "Periodic residual, can produce multiple roots."
+        description: "Periodic residual, can produce multiple roots.",
+        referenceLines: [{ param: "target", label: "a = target" }]
       }
     ];
 
@@ -752,7 +814,7 @@
       "addMapBtn", "addResidualBtn", "clearCustomBtn", "exportBtn", "importBtn",
       "customMapName", "customMapFormula", "customMapDescription", "customMapMessage",
       "customResidualName", "customResidualFormula", "customResidualDescription", "customResidualMessage",
-      "configJson", "configMessage", "statusText", "diagnostics", "iterationBody"
+      "importFileInput", "configFileStatus", "configMessage", "statusText", "diagnostics", "iterationBody"
     ];
 
     const el = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
@@ -766,6 +828,8 @@
     const commonSymbols = new Set(["s", "p1", "p2", "p3", "pi", "e"]);
     const mappingSymbols = new Set(["x", ...commonSymbols]);
     const residualSymbols = new Set(["a", "target", "beta", "gamma", ...commonSymbols]);
+    const REFERENCE_LINE_WIDTH = 1.5;
+    const NEWTON_POINT_MARKER_SIZE = 7;
 
     let customMappings = [];
     let customResiduals = [];
@@ -774,6 +838,7 @@
     let currentX = defaultConfig.x0;
     let runStatus = "still running";
     let autoTimer = null;
+    let expandedPlotId = null;
 
     function setInputValue(id, value) {
       el[id].value = String(value);
@@ -789,38 +854,68 @@
       return Number.isFinite(value) ? value : fallback;
     }
 
-    function getConfig() {
-      const xMin = readNumber("xPlotMin", defaultConfig.xPlotMin);
-      const xMax = readNumber("xPlotMax", defaultConfig.xPlotMax);
+    function normalizeConfig(raw) {
+      const xMin = Number.isFinite(raw.xPlotMin) ? raw.xPlotMin : defaultConfig.xPlotMin;
+      const xMax = Number.isFinite(raw.xPlotMax) ? raw.xPlotMax : defaultConfig.xPlotMax;
       return {
+        mappingId: raw.mappingId || defaultConfig.mappingId,
+        residualId: raw.residualId || defaultConfig.residualId,
+        target: Number.isFinite(raw.target) ? raw.target : defaultConfig.target,
+        x0: Number.isFinite(raw.x0) ? raw.x0 : defaultConfig.x0,
+        scaleS: Number.isFinite(raw.scaleS) ? raw.scaleS : defaultConfig.scaleS,
+        damping: Number.isFinite(raw.damping) ? raw.damping : defaultConfig.damping,
+        stepLimit: Math.max(0, Number.isFinite(raw.stepLimit) ? raw.stepLimit : defaultConfig.stepLimit),
+        maxIterations: Math.max(1, Math.round(Number.isFinite(raw.maxIterations) ? raw.maxIterations : defaultConfig.maxIterations)),
+        tolerance: Math.max(0, Number.isFinite(raw.tolerance) ? raw.tolerance : defaultConfig.tolerance),
+        minDerivative: Math.max(1e-300, Math.abs(Number.isFinite(raw.minDerivative) ? raw.minDerivative : defaultConfig.minDerivative)),
+        beta: Number.isFinite(raw.beta) ? raw.beta : defaultConfig.beta,
+        gamma: Number.isFinite(raw.gamma) ? raw.gamma : defaultConfig.gamma,
+        p1: Number.isFinite(raw.p1) ? raw.p1 : defaultConfig.p1,
+        p2: Number.isFinite(raw.p2) ? raw.p2 : defaultConfig.p2,
+        p3: Number.isFinite(raw.p3) ? raw.p3 : defaultConfig.p3,
+        xPlotMin: Math.min(xMin, xMax),
+        xPlotMax: Math.max(xMin, xMax),
+        plotSamples: Math.min(5000, Math.max(20, Math.round(Number.isFinite(raw.plotSamples) ? raw.plotSamples : defaultConfig.plotSamples)))
+      };
+    }
+
+    function getConfig() {
+      return normalizeConfig({
         mappingId: el.mappingSelect.value,
         residualId: el.residualSelect.value,
         target: readNumber("target", defaultConfig.target),
         x0: readNumber("x0", defaultConfig.x0),
         scaleS: readNumber("scaleS", defaultConfig.scaleS),
         damping: readNumber("damping", defaultConfig.damping),
-        stepLimit: Math.max(0, readNumber("stepLimit", defaultConfig.stepLimit)),
-        maxIterations: Math.max(1, readInt("maxIterations", defaultConfig.maxIterations)),
-        tolerance: Math.max(0, readNumber("tolerance", defaultConfig.tolerance)),
-        minDerivative: Math.max(0, readNumber("minDerivative", defaultConfig.minDerivative)),
+        stepLimit: readNumber("stepLimit", defaultConfig.stepLimit),
+        maxIterations: readInt("maxIterations", defaultConfig.maxIterations),
+        tolerance: readNumber("tolerance", defaultConfig.tolerance),
+        minDerivative: readNumber("minDerivative", defaultConfig.minDerivative),
         beta: readNumber("beta", defaultConfig.beta),
         gamma: readNumber("gamma", defaultConfig.gamma),
         p1: readNumber("p1", defaultConfig.p1),
         p2: readNumber("p2", defaultConfig.p2),
         p3: readNumber("p3", defaultConfig.p3),
-        xPlotMin: Math.min(xMin, xMax),
-        xPlotMax: Math.max(xMin, xMax),
-        plotSamples: Math.min(5000, Math.max(20, readInt("plotSamples", defaultConfig.plotSamples)))
-      };
+        xPlotMin: readNumber("xPlotMin", defaultConfig.xPlotMin),
+        xPlotMax: readNumber("xPlotMax", defaultConfig.xPlotMax),
+        plotSamples: readInt("plotSamples", defaultConfig.plotSamples)
+      });
+    }
+
+    function syncConfigInputs(config) {
+      const normalized = normalizeConfig(config);
+      normalized.mappingId = findMapping(normalized.mappingId).id;
+      normalized.residualId = findResidual(normalized.residualId).id;
+      el.mappingSelect.value = normalized.mappingId;
+      el.residualSelect.value = normalized.residualId;
+      ["target", "x0", "scaleS", "damping", "stepLimit", "maxIterations", "tolerance", "minDerivative", "beta", "gamma", "p1", "p2", "p3", "xPlotMin", "xPlotMax", "plotSamples"].forEach((key) => {
+        setInputValue(key, normalized[key]);
+      });
+      return normalized;
     }
 
     function applyConfig(config) {
-      if (config.mappingId) el.mappingSelect.value = config.mappingId;
-      if (config.residualId) el.residualSelect.value = config.residualId;
-      for (const [key, value] of Object.entries(config)) {
-        if (key in el && typeof value !== "object") setInputValue(key, value);
-      }
-      if ("scaleS" in config) setInputValue("scaleS", config.scaleS);
+      syncConfigInputs(normalizeConfig({ ...defaultConfig, ...config }));
       refreshPresetInfo();
     }
 
@@ -852,6 +947,28 @@
         option.textContent = optionLabel(item);
         el.residualSelect.appendChild(option);
       });
+    }
+
+    function hasOption(select, value) {
+      return Array.from(select.options).some((option) => option.value === value);
+    }
+
+    function selectExistingOption(select, preferredId, fallbackId) {
+      if (preferredId && hasOption(select, preferredId)) {
+        select.value = preferredId;
+      } else if (fallbackId && hasOption(select, fallbackId)) {
+        select.value = fallbackId;
+      } else if (select.options.length > 0) {
+        select.selectedIndex = 0;
+      }
+    }
+
+    function repopulateDropdownsPreservingSelection(nextMappingId, nextResidualId) {
+      const previousMappingId = el.mappingSelect.value;
+      const previousResidualId = el.residualSelect.value;
+      populateDropdowns();
+      selectExistingOption(el.mappingSelect, nextMappingId || previousMappingId, previousMappingId || defaultConfig.mappingId);
+      selectExistingOption(el.residualSelect, nextResidualId || previousResidualId, previousResidualId || defaultConfig.residualId);
     }
 
     function refreshPresetInfo() {
@@ -1027,7 +1144,7 @@
         if (Math.abs(H) < config.tolerance) {
           runStatus = "converged";
           notes.push("converged: abs(H) < tolerance");
-        } else if (Math.abs(hPrime) < config.minDerivative) {
+        } else if (Math.abs(hPrime) <= config.minDerivative) {
           runStatus = "Jacobian too small";
           notes.push("Jacobian too small: direct H'(x) below threshold");
         } else {
@@ -1077,13 +1194,15 @@
       if (hasStopped()) stopAuto();
     }
 
-    function resetState() {
+    function resetState(options = {}) {
+      const preserveConfigMessage = Boolean(options && options.preserveConfigMessage);
       stopAuto();
-      hideMessage(el.configMessage);
+      if (!preserveConfigMessage) hideMessage(el.configMessage);
       try {
+        const config = syncConfigInputs(getConfig());
         compiled = buildCompiled();
         records = [];
-        currentX = getConfig().x0;
+        currentX = config.x0;
         runStatus = "still running";
       } catch (err) {
         records = [];
@@ -1132,6 +1251,23 @@
       });
     }
 
+    function plotRevision(config) {
+      return [
+        config.mappingId,
+        config.residualId,
+        config.target,
+        config.scaleS,
+        config.beta,
+        config.gamma,
+        config.p1,
+        config.p2,
+        config.p3,
+        config.xPlotMin,
+        config.xPlotMax,
+        config.plotSamples
+      ].join("|");
+    }
+
     function plotLayout(title, xTitle, yTitle, extra) {
       const isDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
       return {
@@ -1142,14 +1278,37 @@
         font: { color: isDark ? "#ecf1f8" : "#18202f", size: 11 },
         xaxis: { title: xTitle, gridcolor: isDark ? "#2b3748" : "#d9e0ea", zerolinecolor: "#8da2bd" },
         yaxis: { title: yTitle, gridcolor: isDark ? "#2b3748" : "#d9e0ea", zerolinecolor: "#8da2bd" },
-        legend: { orientation: "h", x: 0, y: -0.22 },
+        legend: { orientation: "h", x: 0, y: -0.26 },
         ...extra
       };
+    }
+
+    function referenceLineTraces(residual, config) {
+      const colors = ["#b42318", "#7a4fd1", "#b76e00"];
+      if (!Array.isArray(residual.referenceLines)) return [];
+      return residual.referenceLines.map((ref, index) => {
+        const y = config[ref.param];
+        if (!Number.isFinite(y)) return null;
+        return {
+          x: [config.xPlotMin, config.xPlotMax],
+          y: [y, y],
+          type: "scatter",
+          mode: "lines",
+          name: ref.label,
+          hovertemplate: `${ref.label}<br>a=%{y:.6g}<extra></extra>`,
+          line: { color: colors[index % colors.length], dash: "dash", width: REFERENCE_LINE_WIDTH }
+        };
+      }).filter(Boolean);
+    }
+
+    function hAtOrNull(x, config) {
+      return safeValue(() => evaluateH(x, config));
     }
 
     function renderPlots() {
       if (!window.Plotly || !compiled) return;
       const config = getConfig();
+      const revision = plotRevision(config);
       const xs = linspace(config.xPlotMin, config.xPlotMax, config.plotSamples);
       const mapping = findMapping(config.mappingId);
       const residual = findResidual(config.residualId);
@@ -1182,44 +1341,93 @@
       const mappingData = [
         { x: xs, y: gYs, type: "scatter", mode: "lines", name: "g(x)", line: { color: "#2264d1", width: 2 } },
         { x: [config.x0], y: [initialA], type: "scatter", mode: "markers", name: "initial x", marker: { color: "#b76e00", size: 9, symbol: "diamond" } },
-        { x: [currentPointX], y: [finalA], type: "scatter", mode: "markers", name: "current/final x", marker: { color: "#087443", size: 9 } }
+        { x: [currentPointX], y: [finalA], type: "scatter", mode: "markers", name: "current/final x", marker: { color: "#087443", size: 9 } },
+        ...referenceLineTraces(residual, config)
       ];
-      if (residual.id === "linear_target") {
-        mappingData.push({
-          x: [config.xPlotMin, config.xPlotMax],
-          y: [config.target, config.target],
-          type: "scatter",
-          mode: "lines",
-          name: "a = target",
-          line: { color: "#b42318", dash: "dash" }
-        });
-      }
-      Plotly.react("mappingPlot", mappingData, plotLayout(`${mapping.name}: g(x)`, "x = V(n_x)", "a = aaa"), { responsive: true, displaylogo: false });
+      Plotly.react("mappingPlot", mappingData, plotLayout(`${mapping.name}: g(x)`, "x = V(n_x)", "a = aaa", { uirevision: revision }), { responsive: true, displaylogo: false });
 
       const tangentData = [];
+      const rawMarkerX = [];
+      const rawMarkerY = [];
+      const rawMarkerText = [];
+      const appliedMarkerX = [];
+      const appliedMarkerY = [];
+      const appliedMarkerText = [];
       records.forEach((r) => {
-        if (Number.isFinite(r.hPrime) && Number.isFinite(r.xNext) && Number.isFinite(r.x) && Number.isFinite(r.H)) {
-          const tx = [r.x, r.xNext];
+        if (Number.isFinite(r.hPrime) && Number.isFinite(r.rawStep) && Number.isFinite(r.xNext) && Number.isFinite(r.x) && Number.isFinite(r.H)) {
+          const isLatest = r.n === records.length - 1;
+          const xRaw = r.x + r.rawStep;
+          const appliedH = hAtOrNull(r.xNext, config);
+          const tx = [r.x, xRaw];
           const ty = tx.map((xx) => r.H + r.hPrime * (xx - r.x));
+          const hover = [
+            `n=${r.n}`,
+            `x_n=${fmt(r.x)}`,
+            `H(x_n)=${fmt(r.H)}`,
+            `rawStep=${fmt(r.rawStep)}`,
+            `appliedStep=${fmt(r.appliedStep)}`,
+            `x_raw=${fmt(xRaw)}`,
+            `x_next=${fmt(r.xNext)}`
+          ].join("<br>");
           tangentData.push({
             x: tx,
             y: ty,
             type: "scatter",
             mode: "lines",
             name: `tangent n=${r.n}`,
-            showlegend: r.n === records.length - 1,
-            line: { color: "rgba(183,110,0,0.55)", width: 1.4, dash: "dot" }
+            showlegend: isLatest,
+            hovertemplate: `${hover}<extra>tangent</extra>`,
+            line: { color: isLatest ? "rgba(183,110,0,0.95)" : "rgba(183,110,0,0.32)", width: REFERENCE_LINE_WIDTH, dash: "solid" }
           });
+          tangentData.push({
+            x: [xRaw, xRaw],
+            y: [0, ty[1]],
+            type: "scatter",
+            mode: "lines",
+            name: "raw zero vertical",
+            showlegend: false,
+            hovertemplate: `${hover}<extra>raw zero</extra>`,
+            line: { color: "rgba(122,79,209,0.58)", width: isLatest ? 1.8 : 1, dash: "dot" }
+          });
+          if (Number.isFinite(appliedH)) {
+            tangentData.push({
+              x: [r.xNext, r.xNext],
+              y: [0, appliedH],
+              type: "scatter",
+              mode: "lines",
+              name: "x_next vertical",
+              showlegend: isLatest,
+              hovertemplate: `${hover}<br>H(x_next)=${fmt(appliedH)}<extra>x_next vertical</extra>`,
+              line: { color: isLatest ? "rgba(8,116,67,0.95)" : "rgba(8,116,67,0.38)", width: REFERENCE_LINE_WIDTH, dash: "dash" }
+            });
+          }
+          rawMarkerX.push(xRaw);
+          rawMarkerY.push(0);
+          rawMarkerText.push(hover);
+          if (Number.isFinite(appliedH)) {
+            appliedMarkerX.push(r.xNext);
+            appliedMarkerY.push(appliedH);
+            appliedMarkerText.push(`${hover}<br>H(x_next)=${fmt(appliedH)}`);
+          }
+        } else if (Number.isFinite(r.xNext)) {
+          const appliedH = hAtOrNull(r.xNext, config);
+          if (Number.isFinite(appliedH)) {
+            appliedMarkerX.push(r.xNext);
+            appliedMarkerY.push(appliedH);
+            appliedMarkerText.push(`n=${r.n}<br>x_next=${fmt(r.xNext)}<br>H(x_next)=${fmt(appliedH)}`);
+          }
         }
       });
       const residualData = [
         { x: xs, y: hYs, type: "scatter", mode: "lines", name: "H(x)=F(g(x))", line: { color: "#2264d1", width: 2 } },
         { x: [config.xPlotMin, config.xPlotMax], y: [0, 0], type: "scatter", mode: "lines", name: "H=0", line: { color: "#8a93a3", dash: "dash" } },
-        { x: records.map((r) => r.x), y: records.map((r) => r.H), type: "scatter", mode: "markers+lines", name: "Newton points", marker: { color: "#b42318", size: 7 }, line: { color: "rgba(180,35,24,0.35)" } },
+        { x: records.map((r) => r.x), y: records.map((r) => r.H), type: "scatter", mode: "markers+lines", name: "Newton points", marker: { color: "#b42318", size: NEWTON_POINT_MARKER_SIZE }, line: { color: "rgba(180,35,24,0.35)" } },
         ...tangentData,
-        { x: [currentPointX], y: [currentH], type: "scatter", mode: "markers", name: "x_next/current", marker: { color: "#087443", size: 10, symbol: "x" } }
+        { x: rawMarkerX, y: rawMarkerY, text: rawMarkerText, type: "scatter", mode: "markers", name: "raw Newton zero", hovertemplate: "%{text}<extra>raw Newton zero</extra>", marker: { color: "#7a4fd1", size: 9, symbol: "cross" } },
+        { x: appliedMarkerX, y: appliedMarkerY, text: appliedMarkerText, type: "scatter", mode: "markers", name: "applied x_next", hovertemplate: "%{text}<extra>applied x_next</extra>", marker: { color: "#087443", size: 10, symbol: "x" } },
+        { x: [currentPointX], y: [currentH], type: "scatter", mode: "markers", name: "current", marker: { color: "#087443", size: NEWTON_POINT_MARKER_SIZE } }
       ];
-      Plotly.react("residualPlot", residualData, plotLayout("Composite residual H(x)", "x", "H(x)"), { responsive: true, displaylogo: false });
+      Plotly.react("residualPlot", residualData, plotLayout("Composite residual H(x)", "x", "H(x)", { uirevision: revision }), { responsive: true, displaylogo: false });
 
       const derivativeData = [
         { x: xs, y: hPrimeYs, type: "scatter", mode: "lines", name: "direct numerical H'(x)", line: { color: "#2264d1", width: 2.4 } },
@@ -1239,7 +1447,7 @@
       Plotly.react(
         "derivativePlot",
         derivativeData,
-        plotLayout("Direct H'(x) used for Newton step; chain derivative shown only for verification", "x", "derivative"),
+        plotLayout("Direct H'(x) used for Newton step; chain derivative shown only for verification", "x", "derivative", { uirevision: revision }),
         { responsive: true, displaylogo: false }
       );
 
@@ -1249,7 +1457,7 @@
       Plotly.react("convergencePlot", [
         { x: convIterations, y: absH, type: "scatter", mode: "markers+lines", name: "abs(H)", line: { color: "#2264d1" } },
         { x: convIterations, y: absStep, type: "scatter", mode: "markers+lines", name: "abs(step)", line: { color: "#00a39b" } }
-      ], plotLayout("Convergence", "iteration", "magnitude", { yaxis: { title: "magnitude", type: "log", gridcolor: undefined } }), { responsive: true, displaylogo: false });
+      ], plotLayout("Convergence", "iteration", "magnitude", { uirevision: revision, yaxis: { title: "magnitude", type: "log", gridcolor: undefined } }), { responsive: true, displaylogo: false });
     }
 
     function safeValue(fn) {
@@ -1360,6 +1568,8 @@
       const formulaEl = isMapping ? el.customMapFormula : el.customResidualFormula;
       const descriptionEl = isMapping ? el.customMapDescription : el.customResidualDescription;
       const messageEl = isMapping ? el.customMapMessage : el.customResidualMessage;
+      const previousMappingId = el.mappingSelect.value;
+      const previousResidualId = el.residualSelect.value;
       const name = nameEl.value.trim();
       const formula = formulaEl.value.trim();
       const description = descriptionEl.value.trim();
@@ -1382,9 +1592,10 @@
         } else {
           customResiduals.push(item);
         }
-        populateDropdowns();
-        if (isMapping) el.mappingSelect.value = item.id;
-        else el.residualSelect.value = item.id;
+        repopulateDropdownsPreservingSelection(
+          isMapping ? item.id : previousMappingId,
+          isMapping ? previousResidualId : item.id
+        );
         showMessage(messageEl, "已新增自定義函數。", "ok");
         refreshPresetInfo();
         resetState();
@@ -1393,30 +1604,81 @@
       }
     }
 
-    function exportConfig() {
-      const payload = {
+    function buildConfigPayload() {
+      return {
         version: 1,
         config: getConfig(),
         customMappings,
         customResiduals
       };
-      el.configJson.value = JSON.stringify(payload, null, 2);
-      showMessage(el.configMessage, "已匯出目前 config JSON。", "ok");
+    }
+
+    function downloadJson(payload) {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "newton_visualizer_config.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    }
+
+    function exportConfig() {
+      try {
+        downloadJson(buildConfigPayload());
+        el.configFileStatus.textContent = "已匯出 newton_visualizer_config.json。";
+        showMessage(el.configMessage, "已匯出目前 config JSON 檔案。", "ok");
+      } catch (err) {
+        showMessage(el.configMessage, err.message || "匯出失敗。", "error");
+      }
     }
 
     function importConfig() {
+      el.importFileInput.value = "";
+      el.importFileInput.click();
+    }
+
+    function importConfigPayload(payload, fileName) {
+      if (!payload || typeof payload !== "object") throw new Error("JSON 格式不正確。");
+      const importedMappings = validateImportedCustomItems(payload.customMappings, "mapping");
+      const importedResiduals = validateImportedCustomItems(payload.customResiduals, "residual");
+      customMappings = importedMappings;
+      customResiduals = importedResiduals;
+      populateDropdowns();
+      applyConfig(payload.config || {});
+      resetState({ preserveConfigMessage: true });
+      el.configFileStatus.textContent = `已匯入 ${fileName || "JSON 檔案"}。`;
+      showMessage(el.configMessage, "已匯入 config JSON 檔案。", "ok");
+    }
+
+    async function handleImportFile(file) {
+      if (!file) return;
       try {
-        const payload = JSON.parse(el.configJson.value);
-        if (!payload || typeof payload !== "object") throw new Error("JSON 格式不正確。");
-        customMappings = Array.isArray(payload.customMappings) ? payload.customMappings.filter(validCustomItem) : [];
-        customResiduals = Array.isArray(payload.customResiduals) ? payload.customResiduals.filter(validCustomItem) : [];
-        populateDropdowns();
-        applyConfig(payload.config || {});
-        showMessage(el.configMessage, "已匯入 config JSON。", "ok");
-        resetState();
+        const text = await file.text();
+        importConfigPayload(JSON.parse(text), file.name);
       } catch (err) {
         showMessage(el.configMessage, err.message || "匯入失敗。", "error");
       }
+    }
+
+    function validateImportedCustomItems(items, kind) {
+      if (!Array.isArray(items)) return [];
+      return items.map((item, index) => {
+        if (!validCustomItem(item)) {
+          throw new Error(`${kind} custom function #${index + 1} 格式不正確。`);
+        }
+        compileFormula(item.formula, kind);
+        return {
+          id: item.id,
+          name: item.name,
+          formula: item.formula,
+          description: typeof item.description === "string" ? item.description : "",
+          note: typeof item.note === "string" ? item.note : "custom function",
+          custom: true
+        };
+      });
     }
 
     function validCustomItem(item) {
@@ -1426,11 +1688,52 @@
     function clearCustomFunctions() {
       customMappings = [];
       customResiduals = [];
-      populateDropdowns();
-      el.mappingSelect.value = defaultConfig.mappingId;
-      el.residualSelect.value = defaultConfig.residualId;
+      repopulateDropdownsPreservingSelection(defaultConfig.mappingId, defaultConfig.residualId);
+      resetState({ preserveConfigMessage: true });
+      el.configFileStatus.textContent = "已清除自定義函數。";
       showMessage(el.configMessage, "已清除自定義函數。", "ok");
-      resetState();
+    }
+
+    function resizePlotSoon(plotId) {
+      window.setTimeout(() => {
+        if (window.Plotly && plotId) Plotly.Plots.resize(plotId);
+      }, 60);
+    }
+
+    function resizeAllPlotsSoon() {
+      ["mappingPlot", "residualPlot", "derivativePlot", "convergencePlot"].forEach(resizePlotSoon);
+    }
+
+    function closeExpandedPlot() {
+      if (!expandedPlotId) return;
+      const card = document.querySelector(`[data-plot-card][data-plot-id="${expandedPlotId}"]`);
+      const plots = document.querySelector(".plots");
+      if (card) {
+        card.classList.remove("expanded");
+        const button = card.querySelector("[data-expand-plot]");
+        if (button) button.textContent = "放大";
+      }
+      if (plots) plots.classList.remove("has-expanded-plot");
+      const closingId = expandedPlotId;
+      expandedPlotId = null;
+      resizePlotSoon(closingId);
+    }
+
+    function togglePlotExpansion(plotId) {
+      if (expandedPlotId === plotId) {
+        closeExpandedPlot();
+        return;
+      }
+      closeExpandedPlot();
+      const card = document.querySelector(`[data-plot-card][data-plot-id="${plotId}"]`);
+      const plots = document.querySelector(".plots");
+      if (!card) return;
+      if (plots) plots.classList.add("has-expanded-plot");
+      card.classList.add("expanded");
+      const button = card.querySelector("[data-expand-plot]");
+      if (button) button.textContent = "縮小";
+      expandedPlotId = plotId;
+      resizePlotSoon(plotId);
     }
 
     function installEvents() {
@@ -1454,10 +1757,15 @@
       el.clearCustomBtn.addEventListener("click", clearCustomFunctions);
       el.exportBtn.addEventListener("click", exportConfig);
       el.importBtn.addEventListener("click", importConfig);
+      el.importFileInput.addEventListener("change", () => handleImportFile(el.importFileInput.files[0]));
+      document.querySelectorAll("[data-expand-plot]").forEach((button) => {
+        button.addEventListener("click", () => togglePlotExpansion(button.dataset.expandPlot));
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") closeExpandedPlot();
+      });
       window.addEventListener("resize", () => {
-        ["mappingPlot", "residualPlot", "derivativePlot", "convergencePlot"].forEach((id) => {
-          if (window.Plotly) Plotly.Plots.resize(id);
-        });
+        resizeAllPlotsSoon();
       });
     }
 
